@@ -111,6 +111,7 @@ body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-siz
 .abs-title td{background:var(--bg);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8a877f;padding:6px 10px}
 .chip-rep{background:#e4edf5}
 .abs-rep td.info{border-left:4px solid var(--accent)}
+.mm{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.mm-chip{background:#dbeafe;color:#1e40af;border-radius:6px;padding:2px 4px 2px 8px;font-size:12px;font-weight:600;white-space:nowrap}.mm-chip.rip{background:#fee2e2;color:#991b1b}.mm-x{border:0;background:none;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0 3px}.mm .mm-add{max-width:150px}
 .rip-box{background:var(--bad-soft);border:1px solid #e8b9b5;border-radius:10px;padding:.8rem 1rem;margin-bottom:1rem;font-size:13px}
 .rip-box b{color:var(--bad)}
 .tag-rip{background:var(--bad-soft);color:var(--bad);border:1px solid #e8b9b5}
@@ -327,7 +328,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
             </div>
             <div class="form-row">
               <div class="fg"><label>Attività</label><input id="c-att" placeholder="Lavori elettrici"></div>
-              <div class="fg"><label>Mezzo</label><select id="c-mezzo"><option value="">- Nessun mezzo -</option></select></div>
+              <div class="fg"><label>Mezzo</label><div id="c-mezzo" class="mm" data-val=""></div></div>
             </div>
             <div class="form-row">
               <div class="fg"><label>Stato</label>
@@ -517,14 +518,62 @@ function autofillNomeCantiere(){
 function mezziScegliibili(selTarga){
   return S.mezzi.filter(function(m){ return !m.inRiparazione || m.targa===selTarga; });
 }
-function aggiornaMezziSelect(){
-  var sel=document.getElementById('c-mezzo');
-  var cur=sel?sel.value:'';
-  var opts='<option value="">- Nessun mezzo -</option>';
-  mezziScegliibili(cur).forEach(function(m){
-    opts+='<option value="'+esc(m.targa)+'">'+esc(m.targa)+(m.nome?' - '+esc(m.nome):'')+(m.inRiparazione?' (in riparazione)':'')+'</option>';
+function mezList(s){ return (s||'').split(',').map(function(x){return x.trim();}).filter(Boolean); }
+function mezFmt(s){ return mezList(s).join(', '); }
+function mmInner(val){
+  var sel=mezList(val), h='';
+  sel.forEach(function(t){
+    var m=S.mezzi.filter(function(x){return x.targa===t;})[0];
+    h+='<span class="mm-chip'+(m&&m.inRiparazione?' rip':'')+'">'+esc(t)+(m&&m.inRiparazione?' (in riparazione)':'')+'<button type="button" class="mm-x no-print" data-t="'+esc(t)+'" title="Togli">&times;</button></span>';
   });
-  if(sel){ sel.innerHTML=opts; if(cur) sel.value=cur; }
+  var opts=S.mezzi.filter(function(m){ return !m.inRiparazione && sel.indexOf(m.targa)<0; });
+  h+='<select class="mm-add cell-sel no-print"><option value="">'+(sel.length?'+ altro mezzo':'- Nessun mezzo -')+'</option>'+
+    opts.map(function(m){ return '<option value="'+esc(m.targa)+'">'+esc(m.targa)+(m.nome?' ('+esc(m.nome)+')':'')+'</option>'; }).join('')+'</select>';
+  return h;
+}
+function mmHtml(cls,val,attrs){ return '<div class="mm '+cls+'" data-val="'+esc(mezList(val).join(','))+'" '+(attrs||'')+'>'+mmInner(val)+'</div>'; }
+function mmSet(mm,list){ mm.setAttribute('data-val',list.join(',')); mm.innerHTML=mmInner(list.join(',')); }
+function conflittoMezzi(list,excludeId){
+  for(var i=0;i<S.cantieri.length;i++){
+    var cc=S.cantieri[i]; if(cc.id===excludeId || cc.stato==='completato') continue;
+    var l2=mezList(cc.mezzo);
+    for(var k=0;k<list.length;k++){ if(l2.indexOf(list[k])>=0) return {c:cc,t:list[k]}; }
+  }
+  return null;
+}
+function mmChange(mm,list){
+  if(!mm.classList.contains('grid-mm')){ mmSet(mm,list); return; }
+  var cid=mm.getAttribute('data-canid'), can=null;
+  for(var i=0;i<S.cantieri.length;i++){ if(S.cantieri[i].id===cid){ can=S.cantieri[i]; break; } }
+  if(!can) return;
+  var cf=conflittoMezzi(list,cid), forza=false;
+  if(cf){
+    if(!confirm('Il mezzo '+cf.t+' è già assegnato a "'+cf.c.nome+'".\n\nVuoi forzare comunque questa assegnazione?')){ mmSet(mm,mezList(can.mezzo)); return; }
+    forza=true;
+  }
+  setS('Salvataggio mezzi...');
+  var p={id:can.id,nome:can.nome,commessa:can.commessa,attivita:can.attivita,mezzo:list.join(','),stato:can.stato,note:can.note||'',forza:forza};
+  google.script.run
+    .withSuccessHandler(function(res){
+      if(res && !res.success){ toast('! '+res.error); mmSet(mm,mezList(can.mezzo)); return; }
+      can.mezzo=list.join(','); mmSet(mm,list); aggiornaFiltri(); aggiornaBannerRiparazione(); setS('Connesso'); toast('Mezzi aggiornati');
+    })
+    .withFailureHandler(function(err){ toast('Errore: '+err.message); mmSet(mm,mezList(can.mezzo)); })
+    .updateCantiere(p);
+}
+document.addEventListener('change',function(e){
+  var t=e.target; if(!t.classList||!t.classList.contains('mm-add')) return;
+  e.stopPropagation(); if(!t.value) return;
+  var mm=t.closest('.mm'); mmChange(mm,mezList(mm.getAttribute('data-val')).concat([t.value]));
+},true);
+document.addEventListener('click',function(e){
+  var b=e.target.closest&&e.target.closest('.mm-x'); if(!b) return;
+  e.stopPropagation(); var mm=b.closest('.mm'), t=b.getAttribute('data-t');
+  mmChange(mm,mezList(mm.getAttribute('data-val')).filter(function(x){return x!==t;}));
+},true);
+function aggiornaMezziSelect(){
+  var el=document.getElementById('c-mezzo'); if(!el) return;
+  mmSet(el,mezList(el.getAttribute('data-val')));
 }
 
 // ── FILTRI pianificazione ────────────────────────────────────────
@@ -538,10 +587,9 @@ function aggiornaFiltri(){
   S.cantieri.forEach(function(c){
     if(c.stato==='completato') return;
     fc.innerHTML+='<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>';
-    if(c.mezzo && !mezziVisti[c.mezzo]){
-      fm.innerHTML+='<option value="'+esc(c.mezzo)+'">'+esc(c.mezzo)+'</option>';
-      mezziVisti[c.mezzo]=true;
-    }
+    mezList(c.mezzo).forEach(function(t){
+      if(!mezziVisti[t]){ fm.innerHTML+='<option value="'+esc(t)+'">'+esc(t)+'</option>'; mezziVisti[t]=true; }
+    });
   });
   if(curC) fc.value=curC;
   if(curM) fm.value=curM;
@@ -654,7 +702,7 @@ function aggiornaBannerRiparazione(){
   var inRip=S.mezzi.filter(function(m){ return m.inRiparazione; });
   if(!inRip.length){ el.innerHTML=''; return; }
   var righe=inRip.map(function(m){
-    var usato=S.cantieri.filter(function(c){ return c.mezzo===m.targa && c.stato!=='completato'; }).map(function(c){ return c.nome; });
+    var usato=S.cantieri.filter(function(c){ return mezList(c.mezzo).indexOf(m.targa)>=0 && c.stato!=='completato'; }).map(function(c){ return c.nome; });
     return '<b>'+esc(m.targa)+'</b>'+(m.nome?' ('+esc(m.nome)+')':'')+
       (usato.length?' &mdash; ancora assegnato a: <b>'+usato.map(esc).join(', ')+'</b>, da sostituire':'');
   });
@@ -687,7 +735,7 @@ function renderGrid(){
   var attivi=S.cantieri.filter(function(c){
     if(c.stato==='completato') return false;
     if(filtCan && c.id!==filtCan) return false;
-    if(filtMez && c.mezzo!==filtMez) return false;
+    if(filtMez && mezList(c.mezzo).indexOf(filtMez)<0) return false;
     return true;
   });
 
@@ -715,18 +763,12 @@ function renderGrid(){
     }
     canSelHtml+='</select>';
 
-    var mezSelHtml='<select class="cell-sel grid-mezzo no-print" data-canid="'+c.id+'">';
-    var mezDisp=mezziScegliibili(c.mezzo);
-    for(var mi2=0;mi2<mezDisp.length;mi2++){
-      var mz2=mezDisp[mi2];
-      mezSelHtml+='<option value="'+esc(mz2.targa)+'"'+(mz2.targa===c.mezzo?' selected':'')+'>'+esc(mz2.targa)+(mz2.nome?' ('+esc(mz2.nome)+')':'')+(mz2.inRiparazione?' - IN RIPARAZIONE':'')+'</option>';
-    }
-    mezSelHtml+='</select>';
+    var mezSelHtml=mmHtml('grid-mm',''+esc(c.mezzo||'')+'','data-canid="'+c.id+'"');
 
     var noteHtml='<textarea class="cell-note no-print" data-note-canid="'+c.id+'" rows="2" placeholder="Note per i dipendenti...">'+esc(c.note||'')+'</textarea>';
     var notePrint=c.note?'<span style="font-size:10px;color:#7a4d15">'+esc(c.note)+'</span>':'';
 
-    var mezzoBadge=c.mezzo?'<span class="tag tag-m print-only">'+esc(c.mezzo)+'</span>':'';
+    var mezzoBadge='';
     var commessaBadge=c.commessa?'<span class="tag tag-c">'+esc(c.commessa)+'</span>':'<span style="color:#ccc;font-size:12px">-</span>';
 
     var row=
@@ -808,38 +850,6 @@ function renderGrid(){
       var tr=sel.closest('tr');
       if(tr) tr.querySelectorAll('[data-canid]').forEach(function(el){ el.setAttribute('data-canid',nuovoId); });
       toast('Cantiere aggiornato');
-      return;
-    }
-    if(sel.classList.contains('grid-mezzo')){
-      var cid2=sel.getAttribute('data-canid');
-      var nuovoMezzo=sel.value;
-      var can2=null;
-      for(var i=0;i<S.cantieri.length;i++){ if(S.cantieri[i].id===cid2){ can2=S.cantieri[i]; break; } }
-      if(!can2) return;
-      var conflitto2=null;
-      if(nuovoMezzo){
-        for(var ci2=0;ci2<S.cantieri.length;ci2++){
-          var cc2=S.cantieri[ci2];
-          if(cc2.id!==cid2 && cc2.mezzo===nuovoMezzo && cc2.stato!=='completato'){ conflitto2=cc2; break; }
-        }
-      }
-      var forza2=false;
-      if(conflitto2){
-        if(!confirm('Il mezzo '+nuovoMezzo+' è già assegnato a "'+conflitto2.nome+'".\n\nVuoi forzare comunque questa assegnazione?')){
-          sel.value=can2.mezzo; return;
-        }
-        forza2=true;
-      }
-      sel.disabled=true; setS('Salvataggio mezzo...');
-      var p2={id:can2.id,nome:can2.nome,commessa:can2.commessa,attivita:can2.attivita,mezzo:nuovoMezzo,stato:can2.stato,note:can2.note||'',forza:forza2};
-      google.script.run
-        .withSuccessHandler(function(res2){
-          sel.disabled=false;
-          if(res2 && !res2.success){ toast('! '+res2.error); sel.value=can2.mezzo; return; }
-          can2.mezzo=nuovoMezzo; aggiornaFiltri(); setS('Connesso'); toast(forza2?'Mezzo assegnato (forzato)':'Mezzo aggiornato');
-        })
-        .withFailureHandler(function(err){ sel.disabled=false; toast('Errore: '+err.message); })
-        .updateCantiere(p2);
       return;
     }
     if(sel.classList.contains('rep-sel')){
@@ -1053,7 +1063,7 @@ function renderCan(){
               '<span class="tag '+(SCLS[c.stato]||'tag-a')+'">'+(SLBL[c.stato]||'Attivo')+'</span>'+
               (c.commessa?'<span class="tag tag-c">'+esc(c.commessa)+'</span>':'')+
             '</div>'+
-            '<div style="font-size:12px;color:var(--ink-soft);margin-top:2px">'+(c.attivita||'')+(c.mezzo?' - <span class="tag tag-m">'+esc(c.mezzo)+'</span>':'')+'</div>'+
+            '<div style="font-size:12px;color:var(--ink-soft);margin-top:2px">'+(c.attivita||'')+(c.mezzo?' - <span class="tag tag-m">'+esc(mezFmt(c.mezzo))+'</span>':'')+'</div>'+
           '</div>'+
           '<button class="btn-e" data-edit-can="'+c.id+'">Modifica</button>'+
           '<button class="btn-r" data-del-can="'+c.id+'">Rimuovi</button>'+
@@ -1062,7 +1072,91 @@ function renderCan(){
           '<div class="form-row"><div class="fg"><label>Nome *</label><input class="ec-nome" value="'+esc(c.nome)+'"></div>'+
           '<div class="fg"><label>N commessa</label><input class="ec-comm" value="'+esc(c.commessa||'')+'"></div></div>'+
           '<div class="form-row"><div class="fg"><label>Attività</label><input class="ec-att" value="'+esc(c.attivita||'')+'"></div>'+
-          '<div class="fg"><label>Mezzo</label><select class="ec-mezzo">'+mezziOpts(c.mezzo)+'</select></div></div>'+
+          '<div class="fg"><label>Mezzo</label>'+mmHtml('ec-mezzo',c.mezzo||'')+'</div></div>'+
+          '<div class="fg" style="margin-bottom:10px"><label>Stato</label><select class="ec-stato">'+
+            '<option value="attivo"'+(c.stato==='attivo'?' selected':'')+'>Attivo</option>'+
+            '<option value="in_pausa"'+(c.stato==='in_pausa'?' selected':'')+'>In pausa</option>'+
+            '<option value="completato"'+(c.stato==='completato'?' selected':'')+'>Completato</option>'+
+          '</select></div>'+
+          '<div style="display:flex;gap:8px;justify-content:flex-end">'+
+            '<button class="btn btn-w btn-sm" data-cancel-can="'+c.id+'">Annulla</button>'+
+            '<button class="btn btn-d btn-sm" data-save-can="'+c.id+'">Salva</button>'+
+          '</div></div></div>';
+  });
+  l.innerHTML=html;
+  l.onclick=function(e){
+    var t=e.target;
+    var ed=t.getAttribute('data-edit-can'); if(ed){ toggleEdit('can-'+ed); return; }
+    var ca=t.getAttribute('data-cancel-can'); if(ca){ closeEdit('can-'+ca); return; }
+    var sv=t.getAttribute('data-save-can'); if(sv){ saveCanEdit(sv,t); return; }
+    var rm=t.getAttribute('data-del-can'); if(rm){ delCan(rm,t); return; }
+  };
+}
+
+function saveCanEdit(id,btn){
+  var p=document.getElementById('can-'+id);
+  var nome=p.querySelector('.ec-nome').value.trim(); if(!nome){ alert('Nome obbligatorio'); return; }
+  var mezzoSel=p.querySelector('.ec-mezzo').getAttribute('data-val');
+  var forza3=false;
+  var cf3=conflittoMezzi(mezList(mezzoSel),id);
+  if(cf3){
+    if(!confirm('Il mezzo '+cf3.t+' è già assegnato a "'+cf3.c.nome+'".\n\nVuoi forzare comunque questa assegnazione?')) return;
+    forza3=true;
+  }
+  btn.disabled=true; btn.style.opacity='.4';
+  var payload={id:id,nome:nome,ruolo:p.querySelector('.ed-ruolo').value,telefono:p.querySelector('.ed-tel').value.trim(),email:p.querySelector('.ed-email').value.trim()};
+  google.script.run
+    .withSuccessHandler(function(){ btn.disabled=false; btn.style.opacity='1'; S.dipendenti.forEach(function(d){ if(d.id===id){d.nome=payload.nome;d.ruolo=payload.ruolo;d.telefono=payload.telefono;d.email=payload.email;} }); renderDip(); toast('Aggiornato'); })
+    .withFailureHandler(function(err){ btn.disabled=false; btn.style.opacity='1'; toast('Errore: '+err.message); })
+    .updateDipendente(payload.id, payload.nome, payload.ruolo, payload.telefono, payload.email);
+}
+
+document.getElementById('btn-save-dip').onclick=function(){ saveDip(this); };
+function saveDip(btn){
+  var nome=document.getElementById('d-nome').value.trim(); if(!nome){ alert('Nome obbligatorio'); return; }
+  btn.disabled=true; btn.style.opacity='.4';
+  var ruolo=document.getElementById('d-ruolo').value, tel=document.getElementById('d-tel').value.trim(), email=document.getElementById('d-email').value.trim();
+  google.script.run
+    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; S.dipendenti.push({id:res.id,nome:nome,ruolo:ruolo,telefono:tel,email:email}); document.getElementById('d-nome').value=''; document.getElementById('d-tel').value=''; document.getElementById('d-email').value=''; document.getElementById('d-ruolo').value=''; toggleForm('form-dip'); renderDip(); renderGrid(); toast('Dipendente aggiunto'); })
+    .withFailureHandler(function(err){ btn.disabled=false; btn.style.opacity='1'; toast('Errore: '+err.message); })
+    .addDipendente({nome:nome,ruolo:ruolo,telefono:tel,email:email});
+}
+function delDip(id,btn){
+  if(!confirm('Rimuovere il dipendente?')) return; if(btn) btn.disabled=true;
+  google.script.run
+    .withSuccessHandler(function(){ S.dipendenti=S.dipendenti.filter(function(d){return d.id!==id;}); S.pianificazione=S.pianificazione.filter(function(p){return p.dipendenteId!==id;}); renderDip(); renderGrid(); toast('Rimosso'); })
+    .withFailureHandler(function(err){ if(btn) btn.disabled=false; toast('Errore: '+err.message); })
+    .deleteDipendente(id);
+}
+
+// ── CANTIERI ─────────────────────────────────────────────────────
+function renderCan(){
+  var l=document.getElementById('list-can');
+  document.getElementById('n-can').textContent=S.cantieri.length+' cantieri';
+  if(!S.cantieri.length){ l.innerHTML='<div class="empty">Nessun cantiere.</div>'; return; }
+  var SLBL={attivo:'Attivo',in_pausa:'In pausa',completato:'Completato'};
+  var SCLS={attivo:'tag-a',in_pausa:'tag-p',completato:'tag-x'};
+  var html='';
+  S.cantieri.forEach(function(c){
+    html+=
+      '<div class="list-card">'+
+        '<div class="list-card-main">'+
+          '<div class="list-av c">'+esc(c.nome.slice(0,8))+'</div>'+
+          '<div style="flex:1;min-width:0">'+
+            '<div style="font-weight:600;display:flex;gap:6px;align-items:center;flex-wrap:wrap">'+esc(c.nome)+
+              '<span class="tag '+(SCLS[c.stato]||'tag-a')+'">'+(SLBL[c.stato]||'Attivo')+'</span>'+
+              (c.commessa?'<span class="tag tag-c">'+esc(c.commessa)+'</span>':'')+
+            '</div>'+
+            '<div style="font-size:12px;color:var(--ink-soft);margin-top:2px">'+(c.attivita||'')+(c.mezzo?' - <span class="tag tag-m">'+esc(mezFmt(c.mezzo))+'</span>':'')+'</div>'+
+          '</div>'+
+          '<button class="btn-e" data-edit-can="'+c.id+'">Modifica</button>'+
+          '<button class="btn-r" data-del-can="'+c.id+'">Rimuovi</button>'+
+        '</div>'+
+        '<div class="edit-panel" id="can-'+c.id+'">'+
+          '<div class="form-row"><div class="fg"><label>Nome *</label><input class="ec-nome" value="'+esc(c.nome)+'"></div>'+
+          '<div class="fg"><label>N commessa</label><input class="ec-comm" value="'+esc(c.commessa||'')+'"></div></div>'+
+          '<div class="form-row"><div class="fg"><label>Attività</label><input class="ec-att" value="'+esc(c.attivita||'')+'"></div>'+
+          '<div class="fg"><label>Mezzo</label>'+mmHtml('ec-mezzo',c.mezzo||'')+'</div></div>'+
           '<div class="fg" style="margin-bottom:10px"><label>Stato</label><select class="ec-stato">'+
             '<option value="attivo"'+(c.stato==='attivo'?' selected':'')+'>Attivo</option>'+
             '<option value="in_pausa"'+(c.stato==='in_pausa'?' selected':'')+'>In pausa</option>'+
@@ -1114,21 +1208,15 @@ function saveCanEdit(id,btn){
 document.getElementById('btn-save-can').onclick=function(){ saveCan(this); };
 function saveCan(btn){
   var nome=document.getElementById('c-nome').value.trim(); if(!nome){ alert('Nome obbligatorio'); return; }
-  var mezzoNuovo=document.getElementById('c-mezzo').value;
-  if(mezzoNuovo){
-    var conflitto4=null;
-    for(var ci4=0;ci4<S.cantieri.length;ci4++){
-      var cc4=S.cantieri[ci4];
-      if(cc4.mezzo===mezzoNuovo && cc4.stato!=='completato'){ conflitto4=cc4; break; }
-    }
-    if(conflitto4){
-      if(!confirm('Il mezzo '+mezzoNuovo+' è già assegnato a "'+conflitto4.nome+'".\n\nVuoi forzare comunque questa assegnazione?')) return;
-    }
+  var mezzoNuovo=document.getElementById('c-mezzo').getAttribute('data-val');
+  var cf4=conflittoMezzi(mezList(mezzoNuovo),null);
+  if(cf4){
+    if(!confirm('Il mezzo '+cf4.t+' è già assegnato a "'+cf4.c.nome+'".\n\nVuoi forzare comunque questa assegnazione?')) return;
   }
   btn.disabled=true; btn.style.opacity='.4';
-  var payload={nome:nome,commessa:document.getElementById('c-comm').value.trim(),attivita:document.getElementById('c-att').value.trim(),mezzo:document.getElementById('c-mezzo').value,stato:document.getElementById('c-stato').value,note:document.getElementById('c-note').value.trim()};
+  var payload={nome:nome,commessa:document.getElementById('c-comm').value.trim(),attivita:document.getElementById('c-att').value.trim(),mezzo:mezzoNuovo,stato:document.getElementById('c-stato').value,note:document.getElementById('c-note').value.trim()};
   google.script.run
-    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; payload.id=res.id; if(!payload.note) payload.note=''; S.cantieri.push(payload); ['c-nome','c-comm','c-att','c-note'].forEach(function(i){document.getElementById(i).value='';}); document.getElementById('c-mezzo').value=''; toggleForm('form-can'); renderCan(); aggiornaFiltri(); renderGrid(); toast('Cantiere aggiunto'); })
+    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; payload.id=res.id; if(!payload.note) payload.note=''; S.cantieri.push(payload); ['c-nome','c-comm','c-att','c-note'].forEach(function(i){document.getElementById(i).value='';}); mmSet(document.getElementById('c-mezzo'),[]); toggleForm('form-can'); renderCan(); aggiornaFiltri(); renderGrid(); toast('Cantiere aggiunto'); })
     .withFailureHandler(function(err){ btn.disabled=false; btn.style.opacity='1'; toast('Errore: '+err.message); })
     .addCantiere(payload);
 }
@@ -1191,7 +1279,7 @@ function toggleRiparazione(id,btn){
   if(!m) return;
   var nuovo=!m.inRiparazione;
   if(nuovo){
-    var usato=S.cantieri.filter(function(c){ return c.mezzo===m.targa && c.stato!=='completato'; }).map(function(c){ return c.nome; });
+    var usato=S.cantieri.filter(function(c){ return mezList(c.mezzo).indexOf(m.targa)>=0 && c.stato!=='completato'; }).map(function(c){ return c.nome; });
     if(usato.length && !confirm('Il mezzo '+m.targa+' è assegnato a: '+usato.join(', ')+'.\nMetterlo in riparazione? Resterà assegnato finché non lo cambi.')) return;
   }
   btn.disabled=true;
@@ -1279,7 +1367,7 @@ function renderWorker(data){
           '<div style="flex:1;min-width:0"><div class="sname">'+esc(c2.nomeCantiere)+'</div><div class="stags">'+
           (c2.attivita?'<span class="tag tag-a">'+esc(c2.attivita)+'</span>':'')+
           (c2.commessa?'<span class="tag tag-c">'+esc(c2.commessa)+'</span>':'')+
-          (c2.mezzo?'<span class="tag tag-m">'+esc(c2.mezzo)+'</span>':'')+
+          (c2.mezzo?'<span class="tag tag-m">'+esc(mezFmt(c2.mezzo))+'</span>':'')+
           '</div>'+
           (notaC?'<div style="margin-top:5px;font-size:12px;color:#7a4d15;background:var(--warn-soft);border-radius:5px;padding:4px 8px;line-height:1.4">'+esc(notaC)+'</div>':'')+
           '</div></div>';
