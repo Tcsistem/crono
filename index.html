@@ -104,6 +104,17 @@ body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-siz
 .chip-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 .chip-rm{background:none;border:none;color:#bbb;cursor:pointer;font-size:15px;line-height:1;padding:0 2px;flex-shrink:0}
 .chip-rm:hover{color:var(--bad)}
+.abs-row td{background:#faf9f6}
+.abs-row td.info{font-weight:600;font-size:12px}
+.abs-ferie td.info{border-left:4px solid var(--good,#3f7d58)}
+.abs-malattia td.info{border-left:4px solid var(--warn)}
+.abs-title td{background:var(--bg);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8a877f;padding:6px 10px}
+.chip-rep{background:#e4edf5}
+.abs-rep td.info{border-left:4px solid var(--accent)}
+.rip-box{background:var(--bad-soft);border:1px solid #e8b9b5;border-radius:10px;padding:.8rem 1rem;margin-bottom:1rem;font-size:13px}
+.rip-box b{color:var(--bad)}
+.tag-rip{background:var(--bad-soft);color:var(--bad);border:1px solid #e8b9b5}
+.chip-abs-ferie{background:#e6f1ea}.chip-abs-malattia{background:var(--warn-soft)}
 .cell-sel{width:100%;font-size:11px;padding:4px;border:1px dashed #ccc;border-radius:6px;background:#fff;color:#888;cursor:pointer;margin-top:3px;font-family:inherit}
 .cell-sel:focus{outline:none;border-color:var(--accent);color:var(--ink)}
 .cell-sel.loading{opacity:.5;pointer-events:none}
@@ -380,7 +391,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="crono-shim.js"></script>
 <script>
-var S = { dipendenti:[], mezzi:[], cantieri:[], pianificazione:[], monday:'', weekDates:[] };
+var S = { dipendenti:[], mezzi:[], cantieri:[], pianificazione:[], assenze:[], reperibilita:[], monday:'', weekDates:[] };
 var currentMonday = '';
 var workerMonday  = '';
 var GIORNI       = ['Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato','Domenica'];
@@ -425,6 +436,8 @@ function boot(){
           mezzi:         Array.isArray(data.mezzi)         ? data.mezzi         : [],
           cantieri:      Array.isArray(data.cantieri)      ? data.cantieri      : [],
           pianificazione:Array.isArray(data.pianificazione)? data.pianificazione: [],
+          assenze:       Array.isArray(data.assenze)       ? data.assenze       : [],
+          reperibilita:  Array.isArray(data.reperibilita)  ? data.reperibilita  : [],
           monday:        data.monday    || '',
           weekDates:     Array.isArray(data.weekDates)     ? data.weekDates     : []
         };
@@ -452,7 +465,7 @@ function boot(){
 
 function refreshWeekOnly(){
   google.script.run
-    .withSuccessHandler(function(data){ S.pianificazione=data.pianificazione; S.weekDates=data.weekDates; renderGrid(); setS('Connesso'); })
+    .withSuccessHandler(function(data){ S.pianificazione=data.pianificazione; S.assenze=data.assenze||[]; S.reperibilita=data.reperibilita||[]; S.weekDates=data.weekDates; renderGrid(); setS('Connesso'); })
     .withFailureHandler(function(err){ toast('Errore: '+err.message); })
     .getAllData(currentMonday);
 }
@@ -499,14 +512,18 @@ function autofillNomeCantiere(){
 }
 
 // ── SELECT MEZZI nei form ────────────────────────────────────────
+// I mezzi in riparazione non si possono scegliere; resta visibile (segnato) solo quello già assegnato
+function mezziScegliibili(selTarga){
+  return S.mezzi.filter(function(m){ return !m.inRiparazione || m.targa===selTarga; });
+}
 function aggiornaMezziSelect(){
-  var opts='<option value="">- Nessun mezzo -</option>';
-  for(var i=0;i<S.mezzi.length;i++){
-    var m=S.mezzi[i];
-    opts+='<option value="'+esc(m.targa)+'">'+esc(m.targa)+(m.nome?' - '+esc(m.nome):'')+'</option>';
-  }
   var sel=document.getElementById('c-mezzo');
-  if(sel){ var cur=sel.value; sel.innerHTML=opts; if(cur) sel.value=cur; }
+  var cur=sel?sel.value:'';
+  var opts='<option value="">- Nessun mezzo -</option>';
+  mezziScegliibili(cur).forEach(function(m){
+    opts+='<option value="'+esc(m.targa)+'">'+esc(m.targa)+(m.nome?' - '+esc(m.nome):'')+(m.inRiparazione?' (in riparazione)':'')+'</option>';
+  });
+  if(sel){ sel.innerHTML=opts; if(cur) sel.value=cur; }
 }
 
 // ── FILTRI pianificazione ────────────────────────────────────────
@@ -557,6 +574,77 @@ function toggleHideEmpty(){
   var btn = document.getElementById('btn-hide-empty');
   if(btn) btn.classList.toggle('active', hideEmpty);
   renderGrid();
+}
+
+// ── ASSENZE (ferie / malattia) ──────────────────────────────────
+var TIPI_ASS=[{k:'ferie',label:'Ferie'},{k:'malattia',label:'Malattia'}];
+function righeAssenze(dates){
+  var out='<tr class="abs-title"><td colspan="'+(5+dates.length)+'">Assenze</td></tr>';
+  var ass=S.assenze||[];
+  for(var t=0;t<TIPI_ASS.length;t++){
+    var tipo=TIPI_ASS[t];
+    var row='<td class="info" colspan="5">'+tipo.label+'</td>';
+    for(var di=0;di<dates.length;di++){
+      var date=dates[di], chips='';
+      var occupati={};
+      for(var px=0;px<S.pianificazione.length;px++){ if(S.pianificazione[px].data===date) occupati[S.pianificazione[px].dipendenteId]=true; }
+      for(var ax=0;ax<ass.length;ax++){ if(ass[ax].data===date) occupati[ass[ax].dipendenteId]=true; }
+      for(var ai=0;ai<ass.length;ai++){
+        var a=ass[ai];
+        if(a.data===date && a.tipo===tipo.k){
+          chips+='<div class="chip chip-abs-'+tipo.k+'"><div class="chip-av">'+ini(a.nomeDipendente)+'</div>'+
+            '<span class="chip-name">'+esc(a.nomeDipendente)+'</span>'+
+            '<button class="chip-rm" data-aid="'+a.id+'">x</button></div>';
+        }
+      }
+      var opts='<option value="">+ aggiungi...</option>', has=false;
+      for(var si=0;si<S.dipendenti.length;si++){
+        var d=S.dipendenti[si];
+        if(!occupati[d.id]){ opts+='<option value="'+d.id+'|'+tipo.k+'|'+date+'">'+esc(d.nome)+'</option>'; has=true; }
+      }
+      chips+='<select class="cell-sel abs-sel no-print"'+(has?'':' disabled')+'>'+opts+'</select>';
+      row+='<td class="day-cell">'+chips+'</td>';
+    }
+    out+='<tr class="abs-row abs-'+tipo.k+'">'+row+'</tr>';
+  }
+  return out;
+}
+function righeReperibilita(dates){
+  var out='<tr class="abs-title"><td colspan="'+(5+dates.length)+'">Reperibilità</td></tr>';
+  var rep=S.reperibilita||[];
+  var row='<td class="info" colspan="5">Reperibili</td>';
+  for(var di=0;di<dates.length;di++){
+    var date=dates[di], chips='', gia={};
+    for(var ax=0;ax<(S.assenze||[]).length;ax++){ if(S.assenze[ax].data===date) gia[S.assenze[ax].dipendenteId]=true; }
+    for(var ri=0;ri<rep.length;ri++){
+      var r=rep[ri];
+      if(r.data!==date) continue;
+      gia[r.dipendenteId]=true;
+      chips+='<div class="chip chip-rep"><div class="chip-av">'+ini(r.nomeDipendente)+'</div>'+
+        '<span class="chip-name">'+esc(r.nomeDipendente)+'</span>'+
+        '<button class="chip-rm" data-rid="'+r.id+'">x</button></div>';
+    }
+    var opts='<option value="">+ aggiungi...</option>', has=false;
+    for(var si=0;si<S.dipendenti.length;si++){
+      var d=S.dipendenti[si];
+      if(!gia[d.id]){ opts+='<option value="'+d.id+'|rep|'+date+'">'+esc(d.nome)+'</option>'; has=true; }
+    }
+    chips+='<select class="cell-sel rep-sel no-print"'+(has?'':' disabled')+'>'+opts+'</select>';
+    row+='<td class="day-cell">'+chips+'</td>';
+  }
+  return out+'<tr class="abs-row abs-rep">'+row+'</tr>';
+}
+function removeReperibilita(id){
+  google.script.run
+    .withSuccessHandler(function(){ refreshWeekOnly(); toast('Reperibilità rimossa'); })
+    .withFailureHandler(function(err){ toast('Errore: '+err.message); })
+    .removeReperibilita(id);
+}
+function removeAssenza(id){
+  google.script.run
+    .withSuccessHandler(function(){ refreshWeekOnly(); toast('Assenza rimossa'); })
+    .withFailureHandler(function(err){ toast('Errore: '+err.message); })
+    .removeAssenza(id);
 }
 
 function renderGrid(){
@@ -613,9 +701,10 @@ function renderGrid(){
     canSelHtml+='</select>';
 
     var mezSelHtml='<select class="cell-sel grid-mezzo no-print" data-canid="'+c.id+'">';
-    for(var mi2=0;mi2<S.mezzi.length;mi2++){
-      var mz2=S.mezzi[mi2];
-      mezSelHtml+='<option value="'+esc(mz2.targa)+'"'+(mz2.targa===c.mezzo?' selected':'')+'>'+esc(mz2.targa)+(mz2.nome?' ('+esc(mz2.nome)+')':'')+'</option>';
+    var mezDisp=mezziScegliibili(c.mezzo);
+    for(var mi2=0;mi2<mezDisp.length;mi2++){
+      var mz2=mezDisp[mi2];
+      mezSelHtml+='<option value="'+esc(mz2.targa)+'"'+(mz2.targa===c.mezzo?' selected':'')+'>'+esc(mz2.targa)+(mz2.nome?' ('+esc(mz2.nome)+')':'')+(mz2.inRiparazione?' - IN RIPARAZIONE':'')+'</option>';
     }
     mezSelHtml+='</select>';
 
@@ -636,6 +725,8 @@ function renderGrid(){
     for(var di=0;di<dates.length;di++){
       var date=dates[di]; var cid=c.id;
       var assigned=[], occupatiOggi={};
+      var assAll=S.assenze||[];
+      for(var ax2=0;ax2<assAll.length;ax2++){ if(assAll[ax2].data===date) occupatiOggi[assAll[ax2].dipendenteId]=true; }
       for(var px=0;px<S.pianificazione.length;px++){
         var p=S.pianificazione[px];
         if(p.data===date) occupatiOggi[p.dipendenteId]=true;
@@ -670,12 +761,14 @@ function renderGrid(){
     }
     rows+='<tr class="st-'+(c.stato||'attivo')+'">'+row+'</tr>';
   }
-  document.getElementById('gb').innerHTML = rows || '<tr><td colspan="'+(5+dates.length)+'" class="empty">Tutti i cantieri sono nascosti (nessuna assegnazione).</td></tr>';
+  document.getElementById('gb').innerHTML = (rows || '<tr><td colspan="'+(5+dates.length)+'" class="empty">Tutti i cantieri sono nascosti (nessuna assegnazione).</td></tr>') + righeAssenze(dates) + righeReperibilita(dates);
 
   var gb = document.getElementById('gb');
 
   gb.onclick=function(e){
     var t=e.target;
+    if(t.className==='chip-rm' && t.getAttribute('data-rid')){ removeReperibilita(t.getAttribute('data-rid')); return; }
+    if(t.className==='chip-rm' && t.getAttribute('data-aid')){ removeAssenza(t.getAttribute('data-aid')); return; }
     if(t.className==='chip-rm'){ removeP(t.getAttribute('data-pid')); return; }
     var copyCell=t.getAttribute('data-cell-copy');
     if(!copyCell && t.parentNode) copyCell=t.parentNode.getAttribute('data-cell-copy');
@@ -732,6 +825,32 @@ function renderGrid(){
         })
         .withFailureHandler(function(err){ sel.disabled=false; toast('Errore: '+err.message); })
         .updateCantiere(p2);
+      return;
+    }
+    if(sel.classList.contains('rep-sel')){
+      var rv=sel.value; if(!rv) return;
+      var rp2=rv.split('|'); if(rp2.length!==3) return;
+      sel.disabled=true; sel.className='cell-sel loading'; setS('Salvataggio...');
+      google.script.run
+        .withSuccessHandler(function(res){
+          if(!res.success){ toast(res.error||'Errore'); sel.disabled=false; sel.className='cell-sel rep-sel'; sel.value=''; return; }
+          refreshWeekOnly(); toast('Reperibilità registrata');
+        })
+        .withFailureHandler(function(err){ toast('Errore: '+err.message); sel.disabled=false; sel.className='cell-sel rep-sel'; sel.value=''; })
+        .addReperibilita({ dipendenteId:rp2[0], data:rp2[2] });
+      return;
+    }
+    if(sel.classList.contains('abs-sel')){
+      var av=sel.value; if(!av) return;
+      var ap=av.split('|'); if(ap.length!==3) return;
+      sel.disabled=true; sel.className='cell-sel loading'; setS('Salvataggio...');
+      google.script.run
+        .withSuccessHandler(function(res){
+          if(!res.success){ toast(res.error||'Errore'); sel.disabled=false; sel.className='cell-sel abs-sel'; sel.value=''; return; }
+          refreshWeekOnly(); toast('Assenza registrata');
+        })
+        .withFailureHandler(function(err){ toast('Errore: '+err.message); sel.disabled=false; sel.className='cell-sel abs-sel'; sel.value=''; })
+        .addAssenza({ dipendenteId:ap[0], tipo:ap[1], data:ap[2] });
       return;
     }
     if(sel.classList.contains('cell-sel')){
@@ -831,7 +950,7 @@ function copyPrevWeek(){
 function toggleEdit(id){ var p=document.getElementById(id); if(!p) return; var was=p.classList.contains('open'); document.querySelectorAll('.edit-panel.open').forEach(function(el){el.classList.remove('open');}); if(!was) p.classList.add('open'); }
 function closeEdit(id){ var p=document.getElementById(id); if(p) p.classList.remove('open'); }
 function ruoloOpts(sel){ return ['','Capo cantiere','Muratore','Carpentiere','Elettricista','Idraulico','Gruista','Geometra','Operaio generico','Altro'].map(function(o){ return '<option'+(o===sel?' selected':'')+' value="'+o+'">'+(o||'Seleziona')+'</option>'; }).join(''); }
-function mezziOpts(selTarga){ var h='<option value="">- Nessun mezzo -</option>'; S.mezzi.forEach(function(m){ h+='<option value="'+esc(m.targa)+'"'+(m.targa===selTarga?' selected':'')+'>'+esc(m.targa)+(m.nome?' - '+esc(m.nome):'')+'</option>'; }); return h; }
+function mezziOpts(selTarga){ var h='<option value="">- Nessun mezzo -</option>'; mezziScegliibili(selTarga).forEach(function(m){ h+='<option value="'+esc(m.targa)+'"'+(m.targa===selTarga?' selected':'')+'>'+esc(m.targa)+(m.nome?' - '+esc(m.nome):'')+(m.inRiparazione?' (in riparazione)':'')+'</option>'; }); return h; }
 
 // ── DIPENDENTI ───────────────────────────────────────────────────
 function renderDip(){
@@ -1011,7 +1130,12 @@ function renderMez(){
   var l=document.getElementById('list-mez');
   document.getElementById('n-mez').textContent=S.mezzi.length+' mezzi';
   if(!S.mezzi.length){ l.innerHTML='<div class="empty">Nessun mezzo. Aggiungine uno!</div>'; return; }
+  var inRip=S.mezzi.filter(function(m){ return m.inRiparazione; });
   var html='';
+  if(inRip.length){
+    html+='<div class="rip-box"><b>In riparazione ('+inRip.length+'):</b> '+inRip.map(function(m){ return esc(m.targa)+(m.nome?' ('+esc(m.nome)+')':''); }).join(', ')+
+      '<br><span style="color:var(--ink-soft)">Non compaiono nella scelta dei mezzi finché non li segni come rientrati.</span></div>';
+  }
   S.mezzi.forEach(function(m){
     html+=
       '<div class="list-card">'+
@@ -1019,10 +1143,11 @@ function renderMez(){
           '<div class="list-av m">&#128656;</div>'+
           '<div style="flex:1;min-width:0">'+
             '<div style="font-weight:600;display:flex;gap:8px;align-items:center">'+esc(m.nome||'-')+
-              '<span class="tag tag-m">'+esc(m.targa)+'</span>'+
+              '<span class="tag tag-m">'+esc(m.targa)+'</span>'+(m.inRiparazione?'<span class="tag tag-rip">In riparazione</span>':'')+
             '</div>'+
             (m.note?'<div style="font-size:12px;color:var(--ink-soft)">'+esc(m.note)+'</div>':'')+
           '</div>'+
+          '<button class="btn-e" data-rip-mez="'+m.id+'">'+(m.inRiparazione?'Rientrato':'In riparazione')+'</button>'+
           '<button class="btn-e" data-edit-mez="'+m.id+'">Modifica</button>'+
           '<button class="btn-r" data-del-mez="'+m.id+'">Rimuovi</button>'+
         '</div>'+
@@ -1038,11 +1163,27 @@ function renderMez(){
   l.innerHTML=html;
   l.onclick=function(e){
     var t=e.target;
+    var rp=t.getAttribute('data-rip-mez'); if(rp){ toggleRiparazione(rp,t); return; }
     var ed=t.getAttribute('data-edit-mez'); if(ed){ toggleEdit('mez-'+ed); return; }
     var ca=t.getAttribute('data-cancel-mez'); if(ca){ closeEdit('mez-'+ca); return; }
     var sv=t.getAttribute('data-save-mez'); if(sv){ saveMezEdit(sv,t); return; }
     var rm=t.getAttribute('data-del-mez'); if(rm){ delMez(rm,t); return; }
   };
+}
+
+function toggleRiparazione(id,btn){
+  var m=null; S.mezzi.forEach(function(x){ if(x.id===id) m=x; });
+  if(!m) return;
+  var nuovo=!m.inRiparazione;
+  if(nuovo){
+    var usato=S.cantieri.filter(function(c){ return c.mezzo===m.targa && c.stato!=='completato'; }).map(function(c){ return c.nome; });
+    if(usato.length && !confirm('Il mezzo '+m.targa+' è assegnato a: '+usato.join(', ')+'.\nMetterlo in riparazione? Resterà assegnato finché non lo cambi.')) return;
+  }
+  btn.disabled=true;
+  google.script.run
+    .withSuccessHandler(function(){ m.inRiparazione=nuovo; renderMez(); aggiornaMezziSelect(); renderGrid(); toast(nuovo?'Mezzo in riparazione':'Mezzo rientrato'); })
+    .withFailureHandler(function(err){ btn.disabled=false; toast('Errore: '+err.message); })
+    .updateMezzo({id:id,inRiparazione:nuovo});
 }
 
 function saveMezEdit(id,btn){
@@ -1066,7 +1207,7 @@ function saveMez(btn){
   btn.disabled=true; btn.style.opacity='.4';
   var nota=document.getElementById('m-note').value.trim();
   google.script.run
-    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; S.mezzi.push({id:res.id,nome:nome,targa:targa,note:nota}); document.getElementById('m-nome').value=''; document.getElementById('m-targa').value=''; document.getElementById('m-note').value=''; toggleForm('form-mez'); renderMez(); aggiornaMezziSelect(); aggiornaFiltri(); toast('Mezzo aggiunto'); })
+    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; S.mezzi.push({id:res.id,nome:nome,targa:targa,note:nota,inRiparazione:false}); document.getElementById('m-nome').value=''; document.getElementById('m-targa').value=''; document.getElementById('m-note').value=''; toggleForm('form-mez'); renderMez(); aggiornaMezziSelect(); aggiornaFiltri(); toast('Mezzo aggiunto'); })
     .withFailureHandler(function(err){ btn.disabled=false; btn.style.opacity='1'; toast('Errore: '+err.message); })
     .addMezzo({nome:nome,targa:targa,note:nota});
 }

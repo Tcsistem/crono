@@ -234,7 +234,7 @@ function loadWeek(){
 function renderWeek(data){
   document.getElementById('week-label').textContent = fmtRange(data.monday);
   var today = todayStr();
-  var lav   = data.giorni.filter(function(g){ return g.cantieri.length; }).length;
+  var lav   = data.giorni.filter(function(g){ return g.cantieri.length && !g.assenza; }).length;
  
   // Summary
   document.getElementById('week-summary').innerHTML =
@@ -257,9 +257,11 @@ function renderWeek(data){
         '</div>'+
         '<span class="dt">'+dt.toLocaleDateString('it-IT',{day:'numeric',month:'short'})+'</span>'+
       '</div>'+
-      '<div class="day-body">';
+      '<div class="day-body">'+(g.reperibile?'<p style="font-weight:600;color:#2b5b84;margin-bottom:6px">Reperibile</p>':'');
  
-    if(!g.cantieri.length){
+    if(g.assenza){
+      html += '<p class="day-off" style="font-weight:600;color:'+(g.assenza==='ferie'?'#3f7d58':'#c8781f')+'">'+(g.assenza==='ferie'?'Ferie':'Malattia')+'</p>';
+    } else if(!g.cantieri.length){
       html += '<p class="'+(isW?'day-we':'day-off')+'">'+(isDom?'Domenica — riposo':(isW?'Sabato — riposo':'Nessun cantiere assegnato'))+'</p>';
     } else {
       for(var j=0;j<g.cantieri.length;j++){

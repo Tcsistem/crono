@@ -91,7 +91,15 @@
 
     // ── mezzi ──
     addMezzo: function (d) { return insertRow('cr_mezzi', { nome: s(d.nome), targa: s(d.targa), note: s(d.note) }); },
-    updateMezzo: function (d) { return updateRow('cr_mezzi', d.id, { nome: s(d.nome), targa: s(d.targa), note: s(d.note) }); },
+    // aggiorna solo i campi presenti (es. {id, inRiparazione:true})
+    updateMezzo: function (d) {
+      var row = {};
+      if (d.nome !== undefined) row.nome = s(d.nome);
+      if (d.targa !== undefined) row.targa = s(d.targa);
+      if (d.note !== undefined) row.note = s(d.note);
+      if (d.inRiparazione !== undefined) row.in_riparazione = !!d.inRiparazione;
+      return updateRow('cr_mezzi', d.id, row);
+    },
     deleteMezzo: function (id) { return deleteRow('cr_mezzi', id); },
 
     // ── cantieri ──
@@ -109,6 +117,14 @@
       return rpc('cr_add_pianificazione', { p_dip: d.dipendenteId, p_can: d.cantiereId, p_data: d.data });
     },
     removePianificazione: function (id) { return deleteRow('cr_pianificazione', id); },
+
+    // ── assenze (ferie / malattia) ──
+    addAssenza: function (d) { return rpc('cr_add_assenza', { p_dip: d.dipendenteId, p_tipo: d.tipo, p_data: d.data }); },
+    removeAssenza: function (id) { return deleteRow('cr_assenze', id); },
+
+    // ── reperibilità ──
+    addReperibilita: function (d) { return rpc('cr_add_reperibilita', { p_dip: d.dipendenteId, p_data: d.data }); },
+    removeReperibilita: function (id) { return deleteRow('cr_reperibilita', id); },
     copyCell: function (cantiereId, fromDate, toDate) {
       return rpc('cr_copy_cell', { p_can: cantiereId, p_from: fromDate, p_to: toDate });
     },
