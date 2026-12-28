@@ -274,6 +274,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
             <button onclick="copyPrevWeek()" class="btn btn-w btn-sm">&#8617; Copia settimana prec.</button>
           </div>
         </div>
+        <div id="rip-banner"></div>
         <div class="alert-box no-print" id="alert-box">
           <div class="alert-title">! Operai non assegnati questa settimana</div>
           <div class="alert-list" id="alert-list"></div>
@@ -647,7 +648,21 @@ function removeAssenza(id){
     .removeAssenza(id);
 }
 
+// ── AVVISO MEZZI IN RIPARAZIONE (prima pagina) ──────────────────
+function aggiornaBannerRiparazione(){
+  var el=document.getElementById('rip-banner'); if(!el) return;
+  var inRip=S.mezzi.filter(function(m){ return m.inRiparazione; });
+  if(!inRip.length){ el.innerHTML=''; return; }
+  var righe=inRip.map(function(m){
+    var usato=S.cantieri.filter(function(c){ return c.mezzo===m.targa && c.stato!=='completato'; }).map(function(c){ return c.nome; });
+    return '<b>'+esc(m.targa)+'</b>'+(m.nome?' ('+esc(m.nome)+')':'')+
+      (usato.length?' &mdash; ancora assegnato a: <b>'+usato.map(esc).join(', ')+'</b>, da sostituire':'');
+  });
+  el.innerHTML='<div class="rip-box">&#128295; <b>Mezzi in riparazione:</b> '+righe.join(' &nbsp;|&nbsp; ')+'</div>';
+}
+
 function renderGrid(){
+  aggiornaBannerRiparazione();
   // Salva la posizione di scroll orizzontale prima di ridisegnare, per non perdere
   // la vista sui giorni a destra (es. Sabato) dopo un salvataggio
   var gridWrapEl=document.querySelector('.grid-wrap');
