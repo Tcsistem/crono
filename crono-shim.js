@@ -9,7 +9,7 @@
   var SUPABASE_URL = 'https://yidtynjmmxwzteylmhdw.supabase.co';
   var SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InlpZHR5bmptbXh3enRleWxtaGR3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0MDIwODksImV4cCI6MjEwNjk3ODA4OX0.Rk7Sex-KYefskxPmY0_mtTgjR_1Jbo36C063Ia1t0Qk';
   // URL dell'app web Apps Script che invia le email (vedi mail/Mail.gs). Vuoto = invio email disattivato.
-  var MAIL_URL = '';
+  var MAIL_URL = 'https://script.google.com/macros/s/AKfycbwy8OEG8Y2x5quLcBjZwwO4Doivtwt2N17y5-EDYNpEkjCaYsBB_z0RMMkiazcepa01bA/exec';
 
   var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
