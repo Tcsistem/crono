@@ -79,28 +79,27 @@
       return page();
     },
 
-    // ── dipendenti ──
+    // ── dipendenti e mezzi: stessa lista della dashboard Rapportini (tabelle operai / mezzi) ──
     addDipendente: function (d) {
-      return insertRow('cr_dipendenti', { nome: s(d.nome), ruolo: s(d.ruolo), telefono: s(d.telefono), email: s(d.email) });
+      return rpc('cr_add_dipendente', { p: { nome: s(d.nome), ruolo: s(d.ruolo), telefono: s(d.telefono), email: s(d.email) } });
     },
     updateDipendente: function (id, nome, ruolo, telefono, email) {
       if (id && typeof id === 'object') { var d = id; id = d.id; nome = d.nome; ruolo = d.ruolo; telefono = d.telefono; email = d.email; }
-      return updateRow('cr_dipendenti', id, { nome: s(nome), ruolo: s(ruolo), telefono: s(telefono), email: s(email) });
+      return rpc('cr_update_dipendente', { p: { id: id, nome: s(nome), ruolo: s(ruolo), telefono: s(telefono), email: s(email) } });
     },
-    deleteDipendente: function (id) { return deleteRow('cr_dipendenti', id); },
+    deleteDipendente: function (id) { return rpc('cr_delete_dipendente', { p_id: id }); },
 
-    // ── mezzi ──
-    addMezzo: function (d) { return insertRow('cr_mezzi', { nome: s(d.nome), targa: s(d.targa), note: s(d.note) }); },
+    addMezzo: function (d) { return rpc('cr_add_mezzo', { p: { nome: s(d.nome), targa: s(d.targa), note: s(d.note) } }); },
     // aggiorna solo i campi presenti (es. {id, inRiparazione:true})
     updateMezzo: function (d) {
-      var row = {};
-      if (d.nome !== undefined) row.nome = s(d.nome);
-      if (d.targa !== undefined) row.targa = s(d.targa);
-      if (d.note !== undefined) row.note = s(d.note);
-      if (d.inRiparazione !== undefined) row.in_riparazione = !!d.inRiparazione;
-      return updateRow('cr_mezzi', d.id, row);
+      var p = { id: d.id };
+      if (d.nome !== undefined) p.nome = s(d.nome);
+      if (d.targa !== undefined) p.targa = s(d.targa);
+      if (d.note !== undefined) p.note = s(d.note);
+      if (d.inRiparazione !== undefined) p.inRiparazione = !!d.inRiparazione;
+      return rpc('cr_update_mezzo', { p: p });
     },
-    deleteMezzo: function (id) { return deleteRow('cr_mezzi', id); },
+    deleteMezzo: function (id) { return rpc('cr_delete_mezzo', { p_id: id }); },
 
     // ── cantieri ──
     addCantiere: function (d) {
