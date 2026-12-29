@@ -509,7 +509,7 @@ function caricaCommesse(){
       var dl = document.getElementById('commesse-list');
       if(dl){
         dl.innerHTML = COMMESSE.map(function(c){
-          return '<option value="'+esc(c.commessa)+'">'+esc(c.cliente)+'</option>';
+          return '<option value="'+esc(c.commessa)+'">'+esc(c.cliente)+(c.fonte==='rapportini'?' (dai rapportini)':'')+'</option>';
         }).join('');
       }
     })

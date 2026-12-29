@@ -61,23 +61,8 @@
     getWorkerWeek: function (dipendenteId, weekMonday) {
       return rpc('cr_settimana_dipendente', { p_id: dipendenteId, p_monday: weekMonday || mondayOf() });
     },
-    // commesse = servizi GeoBadge già sincronizzati (tabella gb_servizi)
-    getCommesse: function () {
-      var out = [], seen = {}, from = 0, size = 1000;
-      function page() {
-        return sb.from('gb_servizi').select('cliente,descrizione,azienda').order('descrizione')
-          .range(from, from + size - 1).then(function (r) {
-            fail(r.error);
-            (r.data || []).forEach(function (x) {
-              var c = s(x.descrizione).trim();
-              if (c && !seen[c]) { seen[c] = 1; out.push({ commessa: c, cliente: s(x.cliente), azienda: s(x.azienda) }); }
-            });
-            if ((r.data || []).length === size) { from += size; return page(); }
-            return out;
-          });
-      }
-      return page();
-    },
+    // commesse = servizi GeoBadge (gb_servizi) + codici già usati nei rapportini ma non ancora importati da GeoBadge
+    getCommesse: function () { return rpc('cr_commesse', {}).then(function (l) { return l || []; }); },
 
     // ── dipendenti e mezzi: stessa lista della dashboard Rapportini (tabelle operai / mezzi) ──
     addDipendente: function (d) {
