@@ -90,7 +90,7 @@
     addCantiere: function (d) {
       return insertRow('cr_cantieri', {
         nome: s(d.nome), commessa: s(d.commessa), mezzo: s(d.mezzo),
-        attivita: s(d.attivita), stato: s(d.stato) || 'attivo', note: s(d.note)
+        attivita: s(d.attivita), stato: s(d.stato) || 'attivo', responsabile: s(d.responsabile)
       });
     },
     updateCantiere: function (d) { return rpc('cr_update_cantiere', { p: d }); },

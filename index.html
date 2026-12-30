@@ -92,7 +92,7 @@ body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-siz
 .grid td.day-cell{padding:6px;min-width:150px}
 .can-name{font-weight:600;font-size:13px;margin-bottom:3px}
 .tag{display:inline-block;font-size:10px;padding:2px 6px;border-radius:5px;font-weight:600;margin:1px 1px 0 0}
-.tag-c{background:var(--accent-soft);color:var(--accent)}
+.tag-c{background:var(--accent-soft);color:var(--accent);font-size:14px;padding:3px 9px;font-weight:700;letter-spacing:.2px}
 .tag-m{background:var(--warn-soft);color:var(--warn);font-family:var(--font-mono)}
 .tag-a{background:var(--good-soft);color:var(--good)}
 .tag-p{background:var(--pause-soft);color:var(--pause)}
@@ -129,8 +129,8 @@ body{font-family:var(--font-body);background:var(--bg);color:var(--ink);font-siz
 .day-copy-btn:hover{background:var(--line-soft);color:#555;border-color:#888}
 .day-paste-btn{background:var(--good);border:none;color:#fff;border-radius:4px;padding:2px 6px;font-size:10px;cursor:pointer;flex:1}
 .day-paste-btn:hover{background:#356b49}
-.cell-note{width:100%;font-size:10px;padding:3px 5px;border:1px solid var(--line);border-radius:5px;background:var(--warn-soft);color:#7a4d15;resize:none;font-family:inherit;margin-top:3px}
-.cell-note:focus{outline:none;border-color:var(--warn)}
+.cell-resp{width:100%;font-size:12px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--warn-soft);color:#7a4d15;font-family:inherit;margin-top:3px}
+.cell-resp:focus{outline:none;border-color:var(--warn)}
 .hide-empty-btn.active{background:var(--ink);color:#fff;border-color:var(--ink)}
 
 /* FORM */
@@ -193,6 +193,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
   .grid td.info{padding:4px 5px;min-width:0;max-width:none;word-break:break-word}
   .grid td.day-cell{padding:3px}
   .tag{font-size:7px;padding:1px 4px}
+  .tag.tag-c{font-size:11px;padding:2px 5px}
   .chip{padding:2px 4px;margin-bottom:2px;font-size:8px;gap:3px}
   .chip-av{width:16px;height:16px;font-size:7px}
   .chip-rm{display:none}
@@ -346,7 +347,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
               <div class="fg"><label>Stato</label>
                 <select id="c-stato"><option value="attivo">Attivo</option><option value="in_pausa">In pausa</option><option value="completato">Completato</option></select>
               </div>
-              <div class="fg"><label>Note per i dipendenti</label><input id="c-note" placeholder="Istruzioni, indicazioni..."></div>
+              <div class="fg"><label>Responsabile di cantiere</label><input id="c-resp" list="resp-list" placeholder="Scegli o scrivi un nome..."></div>
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end">
               <button onclick="toggleForm('form-can')" class="btn btn-w">Annulla</button>
@@ -565,7 +566,7 @@ function mmChange(mm,list){
     forza=true;
   }
   setS('Salvataggio mezzi...');
-  var p={id:can.id,nome:can.nome,commessa:can.commessa,attivita:can.attivita,mezzo:list.join(','),stato:can.stato,note:can.note||'',forza:forza};
+  var p={id:can.id,nome:can.nome,commessa:can.commessa,attivita:can.attivita,mezzo:list.join(','),stato:can.stato,responsabile:can.responsabile||'',forza:forza};
   google.script.run
     .withSuccessHandler(function(res){
       if(res && !res.success){ toast('! '+res.error); mmSet(mm,mezList(can.mezzo)); return; }
@@ -729,6 +730,10 @@ function renderGrid(){
   var gridWrapEl=document.querySelector('.grid-wrap');
   var savedScroll=gridWrapEl?gridWrapEl.scrollLeft:0;
 
+  var rl=document.getElementById('resp-list');
+  if(!rl){ rl=document.createElement('datalist'); rl.id='resp-list'; document.body.appendChild(rl); }
+  rl.innerHTML=(S.dipendenti||[]).map(function(d){ return '<option value="'+esc(d.nome)+'">'; }).join('');
+
   var label=fmtRange(currentMonday);
   document.getElementById('week-label').textContent=label;
   document.getElementById('print-title').textContent='Cronoprogramma - '+label;
@@ -736,7 +741,7 @@ function renderGrid(){
   var filtCan=document.getElementById('f-cantiere').value;
   var filtMez=document.getElementById('f-mezzo').value;
 
-  var th='<tr><th>Cantiere</th><th>Attivita</th><th>Mezzo</th><th>Commessa</th><th>Note</th>';
+  var th='<tr><th>Cantiere</th><th>Attivita</th><th>Mezzo</th><th>Commessa</th><th>Responsabile</th>';
   for(var i=0;i<dates.length;i++){
     var dt=new Date(dates[i]);
     th+='<th class="day">'+GIORNI_SHORT[i]+
@@ -778,8 +783,8 @@ function renderGrid(){
 
     var mezSelHtml=mmHtml('grid-mm',''+esc(c.mezzo||'')+'','data-canid="'+c.id+'"');
 
-    var noteHtml='<textarea class="cell-note no-print" data-note-canid="'+c.id+'" rows="2" placeholder="Note per i dipendenti...">'+esc(c.note||'')+'</textarea>';
-    var notePrint=c.note?'<span style="font-size:10px;color:#7a4d15">'+esc(c.note)+'</span>':'';
+    var noteHtml='<input class="cell-resp no-print" list="resp-list" data-resp-canid="'+c.id+'" placeholder="Responsabile..." value="'+esc(c.responsabile||'')+'">';
+    var notePrint=c.responsabile?'<span class="print-only" style="font-size:11px;font-weight:600;color:#7a4d15">'+esc(c.responsabile)+'</span>':'';
 
     var mezzoBadge='';
     var commessaBadge=c.commessa?'<span class="tag tag-c">'+esc(c.commessa)+'</span>':'<span style="color:#ccc;font-size:12px">-</span>';
@@ -908,17 +913,17 @@ function renderGrid(){
 
   gb.addEventListener('change', function(e){
     var ta=e.target;
-    if(!ta.classList || !ta.classList.contains('cell-note')) return;
-    var cid3=ta.getAttribute('data-note-canid');
+    if(!ta.classList || !ta.classList.contains('cell-resp')) return;
+    var cid3=ta.getAttribute('data-resp-canid');
     var nuovaNota=ta.value.trim();
     var can3=null;
     for(var i=0;i<S.cantieri.length;i++){ if(S.cantieri[i].id===cid3){ can3=S.cantieri[i]; break; } }
-    if(!can3 || can3.note===nuovaNota) return;
+    if(!can3 || (can3.responsabile||'')===nuovaNota) return;
     ta.style.borderColor='var(--warn)';
-    var p3={id:can3.id,nome:can3.nome,commessa:can3.commessa,attivita:can3.attivita,mezzo:can3.mezzo,stato:can3.stato,note:nuovaNota};
+    var p3={id:can3.id,nome:can3.nome,commessa:can3.commessa,attivita:can3.attivita,mezzo:can3.mezzo,stato:can3.stato,responsabile:nuovaNota};
     google.script.run
       .withSuccessHandler(function(){
-        can3.note=nuovaNota; ta.style.borderColor=''; setS('Connesso'); toast('Nota salvata');
+        can3.responsabile=nuovaNota; ta.style.borderColor=''; setS('Connesso'); toast('Responsabile salvato');
       })
       .withFailureHandler(function(err){ ta.style.borderColor='var(--bad)'; toast('Errore: '+err.message); })
       .updateCantiere(p3);
@@ -1084,6 +1089,7 @@ function renderCan(){
         '<div class="edit-panel" id="can-'+c.id+'">'+
           '<div class="form-row"><div class="fg"><label>Nome *</label><input class="ec-nome" value="'+esc(c.nome)+'"></div>'+
           '<div class="fg"><label>N commessa</label><input class="ec-comm" value="'+esc(c.commessa||'')+'"></div></div>'+
+          '<div class="fg" style="margin-bottom:10px"><label>Responsabile di cantiere</label><input class="ec-resp" list="resp-list" value="'+esc(c.responsabile||'')+'"></div>'+
           '<div class="form-row"><div class="fg"><label>Attività</label><input class="ec-att" value="'+esc(c.attivita||'')+'"></div>'+
           '<div class="fg"><label>Mezzo</label>'+mmHtml('ec-mezzo',c.mezzo||'')+'</div></div>'+
           '<div class="fg" style="margin-bottom:10px"><label>Stato</label><select class="ec-stato">'+
@@ -1168,6 +1174,7 @@ function renderCan(){
         '<div class="edit-panel" id="can-'+c.id+'">'+
           '<div class="form-row"><div class="fg"><label>Nome *</label><input class="ec-nome" value="'+esc(c.nome)+'"></div>'+
           '<div class="fg"><label>N commessa</label><input class="ec-comm" value="'+esc(c.commessa||'')+'"></div></div>'+
+          '<div class="fg" style="margin-bottom:10px"><label>Responsabile di cantiere</label><input class="ec-resp" list="resp-list" value="'+esc(c.responsabile||'')+'"></div>'+
           '<div class="form-row"><div class="fg"><label>Attività</label><input class="ec-att" value="'+esc(c.attivita||'')+'"></div>'+
           '<div class="fg"><label>Mezzo</label>'+mmHtml('ec-mezzo',c.mezzo||'')+'</div></div>'+
           '<div class="fg" style="margin-bottom:10px"><label>Stato</label><select class="ec-stato">'+
@@ -1207,12 +1214,12 @@ function saveCanEdit(id,btn){
     }
   }
   btn.disabled=true; btn.style.opacity='.4';
-  var payload={id:id,nome:nome,commessa:p.querySelector('.ec-comm').value.trim(),attivita:p.querySelector('.ec-att').value.trim(),mezzo:mezzoSel,stato:p.querySelector('.ec-stato').value,forza:forza3};
+  var payload={id:id,nome:nome,commessa:p.querySelector('.ec-comm').value.trim(),attivita:p.querySelector('.ec-att').value.trim(),mezzo:mezzoSel,stato:p.querySelector('.ec-stato').value,responsabile:p.querySelector('.ec-resp').value.trim(),forza:forza3};
   google.script.run
     .withSuccessHandler(function(res){
       btn.disabled=false; btn.style.opacity='1';
       if(res && !res.success){ toast('! '+res.error); return; }
-      S.cantieri.forEach(function(c){ if(c.id===id){c.nome=payload.nome;c.commessa=payload.commessa;c.attivita=payload.attivita;c.mezzo=payload.mezzo;c.stato=payload.stato;} }); renderCan(); aggiornaFiltri(); renderGrid(); toast('Cantiere aggiornato');
+      S.cantieri.forEach(function(c){ if(c.id===id){c.nome=payload.nome;c.commessa=payload.commessa;c.attivita=payload.attivita;c.mezzo=payload.mezzo;c.stato=payload.stato;c.responsabile=payload.responsabile;} }); renderCan(); aggiornaFiltri(); renderGrid(); toast('Cantiere aggiornato');
     })
     .withFailureHandler(function(err){ btn.disabled=false; btn.style.opacity='1'; toast('Errore: '+err.message); })
     .updateCantiere(payload);
@@ -1227,9 +1234,9 @@ function saveCan(btn){
     if(!confirm('Il mezzo '+cf4.t+' è già assegnato a "'+cf4.c.nome+'".\n\nVuoi forzare comunque questa assegnazione?')) return;
   }
   btn.disabled=true; btn.style.opacity='.4';
-  var payload={nome:nome,commessa:document.getElementById('c-comm').value.trim(),attivita:document.getElementById('c-att').value.trim(),mezzo:mezzoNuovo,stato:document.getElementById('c-stato').value,note:document.getElementById('c-note').value.trim()};
+  var payload={nome:nome,commessa:document.getElementById('c-comm').value.trim(),attivita:document.getElementById('c-att').value.trim(),mezzo:mezzoNuovo,stato:document.getElementById('c-stato').value,responsabile:document.getElementById('c-resp').value.trim()};
   google.script.run
-    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; payload.id=res.id; if(!payload.note) payload.note=''; S.cantieri.push(payload); ['c-nome','c-comm','c-att','c-note'].forEach(function(i){document.getElementById(i).value='';}); mmSet(document.getElementById('c-mezzo'),[]); toggleForm('form-can'); renderCan(); aggiornaFiltri(); renderGrid(); toast('Cantiere aggiunto'); })
+    .withSuccessHandler(function(res){ btn.disabled=false; btn.style.opacity='1'; payload.id=res.id; if(!payload.responsabile) payload.responsabile=''; S.cantieri.push(payload); ['c-nome','c-comm','c-att','c-resp'].forEach(function(i){document.getElementById(i).value='';}); mmSet(document.getElementById('c-mezzo'),[]); toggleForm('form-can'); renderCan(); aggiornaFiltri(); renderGrid(); toast('Cantiere aggiunto'); })
     .withFailureHandler(function(err){ btn.disabled=false; btn.style.opacity='1'; toast('Errore: '+err.message); })
     .addCantiere(payload);
 }
@@ -1375,14 +1382,14 @@ function renderWorker(data){
       g.cantieri.forEach(function(c2){
         var canLocale = null;
         for(var cx=0;cx<S.cantieri.length;cx++){ if(S.cantieri[cx].id===c2.cantiereId){ canLocale=S.cantieri[cx]; break; } }
-        var notaC = (canLocale && canLocale.note) ? canLocale.note : (c2.note||'');
+        var notaC = (canLocale && canLocale.responsabile) ? canLocale.responsabile : (c2.responsabile||'');
         html+='<div class="site-row"><div class="dot" style="background:'+siteColor(c2.cantiereId)+'"></div>'+
           '<div style="flex:1;min-width:0"><div class="sname">'+esc(c2.nomeCantiere)+'</div><div class="stags">'+
           (c2.attivita?'<span class="tag tag-a">'+esc(c2.attivita)+'</span>':'')+
           (c2.commessa?'<span class="tag tag-c">'+esc(c2.commessa)+'</span>':'')+
           (c2.mezzo?'<span class="tag tag-m">'+esc(mezFmt(c2.mezzo))+'</span>':'')+
           '</div>'+
-          (notaC?'<div style="margin-top:5px;font-size:12px;color:#7a4d15;background:var(--warn-soft);border-radius:5px;padding:4px 8px;line-height:1.4">'+esc(notaC)+'</div>':'')+
+          (notaC?'<div style="margin-top:5px;font-size:12px;color:#7a4d15;background:var(--warn-soft);border-radius:5px;padding:4px 8px;line-height:1.4">👤 Responsabile: <b>'+esc(notaC)+'</b></div>':'')+
           '</div></div>';
       });
     }
