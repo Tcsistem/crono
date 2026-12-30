@@ -197,7 +197,7 @@ input:focus,select:focus{outline:none;border-color:var(--accent)}
   .chip{padding:2px 4px;margin-bottom:2px;font-size:8px;gap:3px}
   .chip-av{width:16px;height:16px;font-size:7px}
   .chip-rm{display:none}
-  .grid th:nth-child(1){width:10%}.grid th:nth-child(2){width:8%}.grid th:nth-child(3){width:9%}.grid th:nth-child(4){width:8%}.grid th:nth-child(5){width:7%}
+  .grid th:nth-child(1){width:10%}.grid th:nth-child(2){width:8%}.grid th:nth-child(3){width:8%}.grid th:nth-child(4){width:9%}.grid th:nth-child(5){width:7%}
   .grid td,.grid th{border:1px solid #999!important}
   .grid th{white-space:normal;text-align:center}
   .grid td.info{font-size:9px}
@@ -741,7 +741,7 @@ function renderGrid(){
   var filtCan=document.getElementById('f-cantiere').value;
   var filtMez=document.getElementById('f-mezzo').value;
 
-  var th='<tr><th>Cantiere</th><th>Attivita</th><th>Mezzo</th><th>Commessa</th><th>Responsabile</th>';
+  var th='<tr><th>Cantiere</th><th>Attivita</th><th>Commessa</th><th>Mezzo</th><th>Responsabile</th>';
   for(var i=0;i<dates.length;i++){
     var dt=new Date(dates[i]);
     th+='<th class="day">'+GIORNI_SHORT[i]+
@@ -793,8 +793,8 @@ function renderGrid(){
       '<td class="info"><div class="can-name print-only">'+esc(c.nome)+'</div>'+canSelHtml+(c.stato==='in_pausa'?'<span class="tag tag-p">In pausa</span>':'')+
       '</td>'+
       '<td class="info"><span style="font-size:12px;color:#555">'+(c.attivita||'-')+'</span></td>'+
-      '<td class="info">'+mezzoBadge+mezSelHtml+'</td>'+
       '<td class="info">'+commessaBadge+'</td>'+
+      '<td class="info">'+mezzoBadge+mezSelHtml+'</td>'+
       '<td class="info" style="min-width:130px">'+notePrint+noteHtml+'</td>';
 
     for(var di=0;di<dates.length;di++){
